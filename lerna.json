@@ -1,0 +1,10 @@
+{
+  "npmClient": "npm",
+  "useWorkspaces": true,
+  "version": "1.0.0",
+  "command": {
+    "run": {
+      "ignore": ["reltab-sqlite", "tad-app"]
+    }
+  }
+}

@@ -1,0 +1,280 @@
+{
+  "name": "tad",
+  "version": "1.1.0",
+  "homepage": "https://github.com/Huayunong2/tad-cn",
+  "description": "用于查看 CSV、Parquet 等表格数据的桌面应用",
+  "main": "dist/main.bundle.js",
+  "desktopName": "tad-cn.desktop",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Huayunong2/tad-cn.git"
+  },
+  "scripts": {
+    "clean": "rimraf dist",
+    "build:dir": "mkdirp dist",
+    "build:html": "recursive-copy -w html dist",
+    "build:preload": "recursive-copy -w app/preload.js dist/preload.js",
+    "build:icon": "mkdirp buildRes && recursive-copy -w res/AppIcon.icns buildRes/icon.icns",
+    "build-assets": "npm run build:dir && npm run build:html && npm run build:icon && npm run build:preload",
+    "build-dev": "npm run build-assets && webpack --mode development",
+    "build-prod": "npm run build-assets && webpack --env prod --mode production",
+    "build": "npm run build-prod && npm run electron-builder-postinstall",
+    "watch": "webpack --mode development --watch",
+    "watch-prod": "webpack --env prod --mode production --watch",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --publish=never",
+    "prepublishOnly": "npm run build",
+    "publish": "electron-builder",
+    "electron-builder-postinstall": "electron-builder install-app-deps",
+    "start": "electron .",
+    "test:e2e": "playwright test",
+    "typecheck:e2e": "tsc -p e2e/tsconfig.json"
+  },
+  "keywords": [
+    "relational",
+    "sql",
+    "database"
+  ],
+  "author": "Antony Courtney <antony@antonycourtney.com>",
+  "license": "MIT",
+  "dependencies": {
+    "aggtree": "^1.0.0",
+    "command-line-args": "^5.2.0",
+    "command-line-usage": "^6.1.1",
+    "console.table": "^0.10.0",
+    "electron-log": "5.4.4",
+    "electron-updater": "6.8.12",
+    "loglevel": "^1.8.0",
+    "oneref": "^0.9.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "reltab": "^1.0.0",
+    "reltab-duckdb": "^1.0.0",
+    "reltab-fs": "^1.0.0",
+    "source-map-support": "^0.5.21",
+    "tadviewer": "^1.0.0"
+  },
+  "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@electron/notarize": "3.1.2",
+    "@playwright/test": "1.65.0",
+    "@types/command-line-args": "^5.2.0",
+    "@types/command-line-usage": "^5.0.2",
+    "@types/react": "^18.0.15",
+    "@types/react-dom": "^18.2.4",
+    "@types/react-select": "^5.0.0",
+    "ajv": "^6.9.1",
+    "css-loader": "^6.5.1",
+    "duplicate-package-checker-webpack-plugin": "^3.0.0",
+    "electron": "45.3.0",
+    "electron-builder": "^26.18.1",
+    "file-loader": "^6.2.0",
+    "image-webpack-loader": "^8.0.1",
+    "mkdirp": "^1.0.4",
+    "recursive-copy-cli": "^1.0.20",
+    "rimraf": "^5.0.5",
+    "source-map-loader": "^3.0.1",
+    "style-loader": "^3.3.1",
+    "ts-loader": "^9.2.6",
+    "webpack": "^5.65.0",
+    "webpack-cli": "^4.9.1",
+    "webpack-node-externals": "^3.0.0"
+  },
+  "build": {
+    "appId": "com.tadviewer.tadcn",
+    "asarUnpack": [
+      "**/*.node",
+      "**/*reltab*"
+    ],
+    "afterPack": "./tools/afterPack.js",
+    "afterSign": "./tools/notarize.js",
+    "buildNumber": "1",
+    "deb": {
+      "packageName": "tad-cn",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "libgbm1",
+        "libasound2",
+        "libx11-xcb1",
+        "fonts-noto-cjk"
+      ],
+      "artifactName": "tad-cn_${version}_${arch}.${ext}"
+    },
+    "directories": {
+      "buildResources": "buildRes",
+      "output": "release"
+    },
+    "dmg": {
+      "sign": false
+    },
+    "extraResources": [
+      "tad.sh",
+      "examples",
+      { "from": "../../LICENSE", "to": "LICENSE-Tad.txt" }
+    ],
+    "files": [
+      "dist/**/*",
+      "build",
+      "node_modules"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "csv",
+        "name": "逗号分隔值",
+        "role": "Viewer"
+      },
+      {
+        "ext": "tsv",
+        "name": "制表符分隔值",
+        "role": "Viewer"
+      },
+      {
+        "ext": "tad",
+        "name": "Tad 工作区",
+        "role": "Editor",
+        "mimeType": "application/x-tad"
+      },
+      {
+        "ext": "parquet",
+        "name": "Parquet 文件",
+        "role": "Viewer",
+        "mimeType": "application/vnd.apache.parquet"
+      },
+      {
+        "ext": "sqlite",
+        "name": "SQLite 文件",
+        "role": "Viewer"
+      },
+      {
+        "ext": "duckdb",
+        "name": "DuckDB 文件",
+        "role": "Viewer",
+        "mimeType": "application/x-duckdb"
+      },
+      {
+        "ext": "csv.gz",
+        "name": "压缩 CSV 文件",
+        "role": "Viewer"
+      }
+    ],
+    "linux": {
+      "synopsis": "CSV、Parquet 等表格数据查看器",
+      "executableName": "tad-cn",
+      "syncDesktopName": true,
+      "mimeTypes": [
+        "text/csv",
+        "text/tab-separated-values",
+        "application/vnd.sqlite3"
+      ],
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "tar.bz2",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "mac": {
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "category": "public.app-category.developer-tools",
+      "entitlements": "res/entitlements.mac.plist",
+      "entitlementsInherit": "res/entitlements.mac.plist",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nodeGypRebuild": false,
+    "nsis": {
+      "oneClick": false,
+      "buildUniversalInstaller": false
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-portable.${ext}"
+    },
+    "productName": "Tad CN",
+    "rpm": {
+      "packageName": "tadviewer",
+      "depends": [
+        "gtk3",
+        "libnotify",
+        "nss",
+        "libXScrnSaver",
+        "(libXtst or libXtst6)",
+        "xdg-utils",
+        "at-spi2-core",
+        "(libuuid or libuuid1)",
+        "libgbm.so.1()(64bit)",
+        "libasound.so.2()(64bit)",
+        "libX11-xcb.so.1()(64bit)",
+        "liberation-fonts"
+      ],
+      "fpm": [
+        "--replaces",
+        "tad < 1.0",
+        "--directories",
+        "/opt/Tad",
+        "--rpm-trigger-before-uninstall",
+        "tad < 1.0: buildRes/rpm-before-0.14-removal.sh",
+        "--rpm-trigger-after-target-uninstall",
+        "tad < 1.0: buildRes/rpm-after-0.14-removal.sh"
+      ],
+      "artifactName": "tadviewer-${version}.${arch}.${ext}"
+    },
+    "win": {
+      "icon": "winIcon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "name": "reltab-aws-athena",
+  "version": "1.0.0",
+  "description": "AWS Athena driver for reltab",
+  "main": "dist/reltab-aws-athena.js",
+  "types": "dist/reltab-aws-athena.d.ts",
+  "scripts": {
+    "prepublishOnly": "npm run build",
+    "clean": "rimraf dist",
+    "build": "tsc",
+    "test": "jest --config jest.config.json --no-cache",
+    "test-resnap": "jest --config jest.config.json --updateSnapshot"
+  },
+  "keywords": [
+    "relational",
+    "sql",
+    "database",
+    "aws",
+    "athena",
+    "presto"
+  ],
+  "author": "Antony Courtney <antony@antonycourtney.com>",
+  "license": "MIT",
+  "dependencies": {
+    "athena-express": "^7.1.2",
+    "aws-sdk": "^2.1050.0",
+    "loglevel": "^1.8.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.5",
+    "aggtree": "^1.0.0",
+    "console.table": "^0.10.0",
+    "jest": "^30.5.2",
+    "mkdirp": "^1.0.4",
+    "prettier": "^2.5.1",
+    "reltab": "^1.0.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "aggtree": "^1.0.0",
+    "reltab": "^1.0.0"
+  }
+}

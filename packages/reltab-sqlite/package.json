@@ -1,0 +1,47 @@
+{
+  "name": "reltab-sqlite",
+  "version": "1.0.0",
+  "description": "sqlite driver for reltab",
+  "main": "dist/reltab-sqlite.js",
+  "types": "dist/reltab-sqlite.d.ts",
+  "scripts": {
+    "prepublishOnly": "npm run build",
+    "clean": "rimraf dist",
+    "build": "tsc -p tsconfig-build.json",
+    "test": "jest --config jest.config.json --no-cache"
+  },
+  "keywords": [
+    "relational",
+    "sql",
+    "database",
+    "sqlite"
+  ],
+  "author": "Antony Courtney <antony@antonycourtney.com>",
+  "license": "MIT",
+  "dependencies": {
+    "@types/sqlite3": "^3.1.8",
+    "@types/through": "0.0.30",
+    "byline": "^5.0.0",
+    "csv-sniffer": "^0.1.1",
+    "fast-csv": "^4.3.6",
+    "gauge": "^4.0.0",
+    "loglevel": "^1.8.0",
+    "sqlite3": "^5.0.2",
+    "through": "^2.3.8",
+    "typed-promisify": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/byline": "^4.2.33",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.5",
+    "jest": "^30.5.2",
+    "mkdirp": "^1.0.4",
+    "prettier": "^2.5.1",
+    "reltab": "^1.0.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "reltab": "^1.0.0"
+  }
+}

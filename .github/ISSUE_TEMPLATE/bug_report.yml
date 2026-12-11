@@ -1,0 +1,31 @@
+name: 问题反馈
+description: 报告 Tad CN 的异常行为
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 问题和复现步骤
+      description: 请写明操作步骤、预期结果和实际结果。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tad CN 版本
+      description: 可在「帮助 → 关于 Tad CN」查看。
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统和版本
+      placeholder: Ubuntu 22.04
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: 截图或示例文件
+      description: 如方便分享，请附上能复现问题的脱敏样例。

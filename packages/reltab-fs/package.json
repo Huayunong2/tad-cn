@@ -1,0 +1,54 @@
+{
+  "name": "reltab-fs",
+  "version": "1.0.0",
+  "description": "filesystem datasource for reltab",
+  "main": "dist/reltab-fs.js",
+  "types": "dist/reltab-fs.d.ts",
+  "scripts": {
+    "prepublishOnly": "npm run build",
+    "clean": "rimraf dist",
+    "build": "tsc -p tsconfig-build.json",
+    "watch": "tsc -p tsconfig-build.json --watch",
+    "test": "jest --config jest.config.json --no-cache"
+  },
+  "keywords": [
+    "relational",
+    "sql",
+    "database",
+    "sqlite"
+  ],
+  "author": "Antony Courtney <antony@antonycourtney.com>",
+  "license": "MIT",
+  "dependencies": {
+    "loglevel": "^1.8.0",
+    "pretty-hrtime": "^1.0.3"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.5",
+    "jest": "^30.5.2",
+    "mkdirp": "^1.0.4",
+    "prettier": "^2.5.1",
+    "reltab": "^1.0.0",
+    "reltab-duckdb": "^1.0.0",
+    "ts-jest": "^29.4.15",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "reltab": "^1.0.0",
+    "reltab-duckdb": "^1.0.0"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/antonycourtney/tad.git",
+    "directory": "packages/reltab-fs"
+  },
+  "homepage": "https://www.tadviewer.com",
+  "bugs": {
+    "url": "https://github.com/antonycourtney/tad/issues"
+  }
+}
