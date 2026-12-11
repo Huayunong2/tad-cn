@@ -160,6 +160,10 @@ const appInit = (options: any) => {
   ipcMain.handle("show-open-dialog", (event, directory: boolean) =>
     appWindow.openDialog(directory ? "openDirectory" : "openFile", BrowserWindow.fromWebContents(event.sender) ?? undefined)
   );
+  ipcMain.handle("begin-export", (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) return appWindow.beginExport(win);
+  });
   ipcMain.handle("open-local-paths", (event, paths: string[], csv) =>
     appWindow.openPaths(paths, BrowserWindow.fromWebContents(event.sender) ?? undefined, csv)
   );

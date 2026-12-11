@@ -11,6 +11,7 @@ import {
   REGIONS,
   ROWS_PER_COUNTRY,
   SORTED_TAD_FILE,
+  tadFile,
   testFile,
 } from "./test-data";
 
@@ -106,6 +107,94 @@ test.describe("flat table", () => {
       "quantity",
       ...COLUMNS.filter((c) => c !== "quantity"),
     ]);
+  });
+
+  test("jumps by Chinese column name while the first column stays pinned", async ({ openInTad }, testInfo) => {
+    fs.mkdirSync(testInfo.outputDir, { recursive: true });
+    const file = testInfo.outputPath("宽表.csv");
+    const columns = ["编号", ...Array.from({ length: 40 }, (_, i) => `字段_${i}`), "门店备注"];
+    fs.writeFileSync(file, `${columns.join(",")}\n${columns.map(() => "上海").join(",")}\n`);
+    const { page, grid } = await openInTad(file, { windowSize: { width: 900, height: 650 } });
+    const firstX = (await grid.bounds(0, 0)).x;
+    const freeze = page.getByRole("button", { name: "冻结首列" });
+    await freeze.click();
+    await expect(freeze).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "跳到列" }).click();
+    const input = page.getByRole("textbox", { name: "输入列名" });
+    await input.fill("门店备注");
+    await input.press("Enter");
+    const target = (grid as DomGrid).cell(columns.length - 1, 0);
+    await expect(target).toBeInViewport();
+    await expect(target).toHaveAttribute("aria-selected", "true");
+    expect((await grid.bounds(0, 0)).x).toBeCloseTo(firstX, 0);
+    await expect(page.getByRole("group", { name: "表格状态" })).toContainText("已选 1 行 × 1 列");
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect(page.locator("html")).toHaveClass(/tad-dark/);
+    await expect(target).toHaveCSS("background-color", "rgb(39, 63, 96)");
+    await page.screenshot({ path: testInfo.outputPath("table-dark.png") });
+  });
+
+  test("filters by the exact right-clicked cell value, including NULL and large integers", async ({ openInTad }, testInfo) => {
+    fs.mkdirSync(testInfo.outputDir, { recursive: true });
+    const file = testInfo.outputPath("过滤.csv");
+    fs.writeFileSync(file, "编号,门店\n9007199254740993,上海\n9007199254740992,上海\n8,苏州\n9,\n");
+    const { page, grid } = await openInTad(file);
+    const menu = page.getByRole("menu", { name: "单元格筛选" });
+    const cell = (col: number, row: number) => (grid as DomGrid).cell(col, row);
+    const clear = page.getByRole("button", { name: "清除全部", exact: true });
+    await cell(0, 0).click({ button: "right" });
+    await menu.getByRole("menuitem", { name: "仅保留此值" }).click();
+    await grid.expectRowCount(1);
+    await expect.poll(async () => digits((await grid.cellText(0, 0)) ?? "")).toBe("9007199254740993");
+    await expect(page.getByRole("group", { name: "表格状态" })).toContainText("筛选后 1 / 4 行");
+    await clear.click();
+    await grid.expectRowCount(4);
+    await cell(1, 0).click({ button: "right" });
+    await menu.getByRole("menuitem", { name: "排除此值" }).click();
+    await grid.expectRowCount(2);
+    await grid.expectCellText(1, 0, "苏州");
+    await cell(1, 1).click();
+    await page.keyboard.press("Shift+F10");
+    await menu.getByRole("menuitem", { name: "仅保留空值（NULL）" }).click();
+    await grid.expectRowCount(1);
+    await expect.poll(async () => digits((await grid.cellText(0, 0)) ?? "")).toBe("9");
+  });
+
+  test("restores column width and order after reopening a file", async ({ openInTad }, testInfo) => {
+    fs.mkdirSync(testInfo.outputDir, { recursive: true });
+    const file = testInfo.outputPath("布局.csv");
+    fs.writeFileSync(file, "编号,门店,货架\n1,上海,A\n2,苏州,B\n");
+    const first = await openInTad(file);
+    const { grid } = first;
+    const col = await grid.columnIndex("门店");
+    const original = (await grid.bounds(col, -1)).width;
+    await grid.resizeColumn(col, 80);
+    await expect.poll(async () => (await grid.bounds(col, -1)).width).toBeGreaterThan(original + 60);
+    const width = (await grid.bounds(col, -1)).width;
+    await grid.moveColumn(col, 0);
+    await expect.poll(() => grid.columnIds()).toEqual(["门店", "编号", "货架"]);
+    await first.app.close();
+    const { app, grid: reopened } = await openInTad(file, { userDataDir: first.userDataDir });
+    await expect.poll(() => reopened.columnIds()).toEqual(["门店", "编号", "货架"]);
+    expect((await reopened.bounds(0, -1)).width).toBeCloseTo(width, 0);
+
+    const otherFile = testInfo.outputPath("另一张表.csv");
+    fs.copyFileSync(file, otherFile);
+    await app.evaluate(({ BrowserWindow }, path) => {
+      BrowserWindow.getAllWindows()[0].webContents.send("open-file", { openParams: { openType: "fspath", path } });
+    }, otherFile);
+    await expect.poll(() => reopened.columnIds()).toEqual(["编号", "门店", "货架"]);
+    expect((await reopened.bounds(1, -1)).width).toBeCloseTo(original, 0);
+
+    const fileContents = tadFile(file, { displayColumns: ["货架", "编号", "门店"] });
+    await app.evaluate(({ BrowserWindow }, contents) => {
+      BrowserWindow.getAllWindows()[0].webContents.send("open-file", {
+        openParams: { openType: "tad", fileBaseName: "已存布局.tad", fileContents: contents },
+      });
+    }, fileContents);
+    await expect.poll(() => reopened.columnIds()).toEqual(["货架", "编号", "门店"]);
+    expect((await reopened.bounds(2, -1)).width).toBeCloseTo(width, 0);
   });
 });
 

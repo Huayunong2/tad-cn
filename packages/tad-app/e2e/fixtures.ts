@@ -46,6 +46,8 @@ export interface OpenOptions {
   windowSize?: { width: number; height: number };
   /** More environment variables for the app. */
   env?: { [name: string]: string };
+  /** Reuse a stopped test window's profile when checking restart behavior. */
+  userDataDir?: string;
   /** More command line arguments, before the file's. */
   extraArgs?: string[];
   /** An installed app's working directory (default: the temporary directory). */
@@ -79,12 +81,12 @@ interface TadFixtures {
 
 export const test = base.extend<TadFixtures>({
   openInTad: async ({}, use, testInfo) => {
-    const launched: { app: ElectronApplication; page?: Page; userDataDir: string }[] =
+    const launched: { app: ElectronApplication; page?: Page; userDataDir: string; closed: boolean }[] =
       [];
     await use(async (file: string, options: OpenOptions = {}) => {
       // A fresh user data directory per launch, so tests don't share state
       // with each other or with an installed copy of Tad:
-      const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "tad-e2e-user-"));
+      const userDataDir = options.userDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), "tad-e2e-user-"));
       const env = {
         ...process.env,
         TAD_TEST_HOOKS: "1",
@@ -118,8 +120,9 @@ export const test = base.extend<TadFixtures>({
             args: [".", ...(options.extraArgs ?? []), ...(file ? ["-f", file] : [])],
             env,
           });
-      const entry: (typeof launched)[number] = { app, userDataDir };
+      const entry: (typeof launched)[number] = { app, userDataDir, closed: false };
       launched.push(entry);
+      app.once("close", () => { entry.closed = true; });
       const page = await tadWindow(app);
       entry.page = page;
       // (TAD_E2E_NARROW=1: every window 900 × 700, as on a small CI screen,
@@ -138,8 +141,8 @@ export const test = base.extend<TadFixtures>({
       }
       return { app, page, grid, controls: viewControls(page), userDataDir };
     });
-    for (const [i, { app, page, userDataDir }] of launched.entries()) {
-      if (page && testInfo.status !== testInfo.expectedStatus) {
+    for (const [i, { app, page, closed }] of launched.entries()) {
+      if (page && !closed && testInfo.status !== testInfo.expectedStatus) {
         try {
           const screenshotPath = testInfo.outputPath(`screenshot-${i}.png`);
           await page.screenshot({ path: screenshotPath });
@@ -149,7 +152,9 @@ export const test = base.extend<TadFixtures>({
           });
         } catch (e) {}
       }
-      await app.close();
+      if (!closed) await app.close();
+    }
+    for (const userDataDir of new Set(launched.map((entry) => entry.userDataDir))) {
       // On Windows, Electron's helper processes can hold files in the user
       // data directory for a moment after the app closes (EBUSY): retry, and
       // don't fail the test over a temporary directory.

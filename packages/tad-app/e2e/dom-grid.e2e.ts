@@ -207,10 +207,10 @@ test.describe("drag-selecting past an edge scrolls", () => {
     await page.mouse.down();
     await page.mouse.move(start.x + 5, body.y + body.height + 40, { steps: 5 });
     await expect.poll(() => dom.firstVisibleRow()).toBeGreaterThan(20);
+    await expect.poll(async () => (await dom.focusedCell())?.row ?? -1).toBeGreaterThan(visibleRows + 20);
     await page.mouse.up();
     const focus = (await dom.focusedCell())!;
     expect(focus.col).toBe(1);
-    expect(focus.row).toBeGreaterThan(visibleRows + 20);
     // The selection runs from the start of the drag to the focused cell:
     const copied = await dom.copySelection();
     expect(copied.split("\n").length).toBe(focus.row - 2 + 1);

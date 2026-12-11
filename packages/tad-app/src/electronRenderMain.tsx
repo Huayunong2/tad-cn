@@ -152,7 +152,7 @@ const openParamsName = (openParams: OpenParams | undefined): string => {
 const init = async () => {
   const tStart = performance.now();
   log.setLevel(log.levels.INFO); // debug for more verbosity
-  const appState = new AppState();
+  const appState = new AppState({ rememberColumnLayout: true });
   const stateRef = mkRef(appState);
   const [App, listenerId] = refContainer<AppState, AppPaneBaseProps>(
     stateRef,
@@ -205,6 +205,7 @@ const init = async () => {
           />
         }
         onDropFiles={(files) => openPaths(files.map((file) => webUtils.getPathForFile(file)).filter(Boolean))}
+        onBeginExport={() => void ipcRenderer.invoke("begin-export").catch(openError)}
         onBrowseExportPath={(exportFormat: ExportFormat) =>
           ipcRenderer.send("browse-export-path", { exportFormat })
         }

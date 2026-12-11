@@ -15,6 +15,13 @@ export type OpenURLFn = (url: string) => void;
 /** A panel shown in place of a header menu, such as "format". */
 export type HeaderPanel = string;
 
+export interface DesktopGridControls {
+  fileActions: React.ReactNode;
+  beforeGrid: React.ReactNode;
+  footer: React.ReactNode;
+  onExport?: () => void;
+}
+
 export interface DataGridProps {
   dataView: PagedDataView | null | undefined;
   showColumnHistograms?: boolean;
@@ -68,6 +75,12 @@ export interface DataGridProps {
     items: any[][]
   ) => void;
   onSetColumnOrder?: (displayColumns: string[]) => void;
+  onFilterByCell?: (column: string, value: reltab.Scalar, exclude: boolean) => void;
+  defaultColumnWidths?: Record<string, number>;
+  onResizeColumn?: (column: string, width: number) => void;
+  defaultFreezeFirst?: boolean;
+  onFreezeFirst?: (frozen: boolean) => void;
+  desktopControls?: DesktopGridControls;
   /** The selected columns: their headers and cells are tinted. */
   selectedColumns?: readonly string[];
   /**

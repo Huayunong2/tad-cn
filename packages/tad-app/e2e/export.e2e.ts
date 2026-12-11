@@ -1,7 +1,6 @@
 /*
- * Exporting the filtered rows, or the view as shown (#144). The tests open
- * the export dialog as the File menu's Export does, by a message from the
- * main process.
+ * Exporting the filtered rows from the table toolbar, or the view as shown
+ * from the main process's export message (#144).
  */
 import * as fs from "fs";
 import { ElectronApplication, Page } from "@playwright/test";
@@ -15,13 +14,13 @@ const openExportDialog = (app: ElectronApplication) =>
     }
   });
 
-test("exports the filtered rows to CSV", async ({ openInTad }, testInfo) => {
-  const { app, page, controls } = await openInTad(testFile(PARQUET_FILE));
+test("exports the filtered rows to CSV from the toolbar", async ({ openInTad }, testInfo) => {
+  const { page, controls } = await openInTad(testFile(PARQUET_FILE));
   await controls.setFilter("all", [{ column: "region", op: "IN", value: ["North"] }]);
   const rows = N_ROWS / REGIONS.length;
   const rowsText = rows.toLocaleString("en-US");
 
-  await openExportDialog(app);
+  await page.getByRole("group", { name: "表格工具" }).getByRole("button", { name: "导出…" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`导出 ${rowsText} 行`);
   await dialog.getByRole("button", { name: "CSV", exact: true }).click();

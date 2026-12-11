@@ -29,6 +29,7 @@ import { chipsToFilterExp, filterExpToChips, RangeChip } from "./filterChips";
 import * as undoHistory from "./undo";
 import { reorderShown, withRecordCountId } from "./columnEdits";
 import type { ExportWhat } from "./viewExport";
+import { columnLayoutKey, readColumnLayout } from "./components/ui/prefs";
 
 export async function initAppState(
   rtc: reltab.ReltabConnection,
@@ -166,11 +167,16 @@ export const replaceCurrentView = async (
     appState.showRecordCount
   );
 
-  // start off with all columns displayed (but the row count: #9):
-  const displayColumns = initialColumns(baseSchema, recordCount);
+  // Start off with all data columns displayed, in the file's remembered order.
+  let displayColumns = initialColumns(baseSchema, recordCount);
 
   const openPaths = new PathTree();
   if (!viewParams) {
+    const remembered = appState.rememberColumnLayout ? readColumnLayout(columnLayoutKey(dsPath)).order : undefined;
+    if (remembered?.length) {
+      const placed = new Set(displayColumns);
+      displayColumns = [...remembered.filter((id) => placed.delete(id)), ...placed];
+    }
     viewParams = new ViewParams({
       displayColumns,
       openPaths,
@@ -813,6 +819,29 @@ export const setFilter = (
     })
   );
 };
+
+export function filterByCell(cid: string, value: reltab.Scalar, exclude: boolean, stateRef: StateRef<AppState>) {
+  const { viewState } = mutableGet(stateRef);
+  if (!viewState || viewState.baseSchema.columnIndex(cid) == null) return;
+
+  const field = col(cid);
+  // Workspaces and the filter bar serialize expressions as JSON. DuckDB can
+  // compare an integer column with its exact decimal representation.
+  const exact = typeof value === "bigint" ? String(value) : value;
+  const comparison = exact === null
+    ? new reltab.UnaryRelExp(exclude ? "NOTNULL" : "ISNULL", field)
+    : new reltab.BinRelExp(exclude ? "NEQ" : "EQ", field, constVal(exact));
+  // Excluding a non-null value also keeps rows whose value is missing.
+  const clause = exclude && exact !== null
+    ? new FilterExp("OR", [comparison, new reltab.UnaryRelExp("ISNULL", field)])
+    : comparison;
+  const current = viewState.viewParams.filterExp;
+  const conditions = current.op === "AND" || current.opArgs.length <= 1 ? current.opArgs : [current];
+  const signature = JSON.stringify(clause);
+  if (!conditions.some((c) => JSON.stringify(c) === signature)) {
+    setFilter(new FilterExp("AND", [...conditions, clause]), stateRef);
+  }
+}
 
 export const setHistogramBrushFilter = (
   colId: string,

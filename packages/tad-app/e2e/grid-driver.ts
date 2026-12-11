@@ -41,9 +41,9 @@ export interface GridDriver {
   copySelection(): Promise<string>;
 }
 
-/** Row count, from the footer ("N Rows" or "N (M Total) Rows"). */
+/** The displayed row count, independent of the status bar's label. */
 export async function footerRowCount(page: Page): Promise<number> {
-  const text = (await page.locator(".footer-value").first().textContent()) ?? "";
+  const text = (await page.locator(".tui-rows-shown").textContent()) ?? "";
   const m = text.match(/^\s*([\d,]+)/);
   if (!m) {
     throw new Error(`can't parse row count from footer: "${text}"`);

@@ -23,7 +23,7 @@ import { viewStackedHeader } from "../colPivots";
 import { ColPivotOptionsPanel } from "./ui/ColPivotOptions";
 import { labelColumns, RowLabelsPanel } from "./ui/RowLabels";
 import * as util from "../util";
-import { DataGridProps, HeaderPanel, OpenURLFn } from "./gridTypes";
+import { DataGridProps, DesktopGridControls, HeaderPanel, OpenURLFn } from "./gridTypes";
 import { HeaderMenu, HeaderPanelContent } from "./ui/HeaderMenu";
 import { filteredColumns } from "../filterChips";
 import { DomDataGrid } from "./DomDataGrid";
@@ -34,6 +34,7 @@ import { Cell, ColumnData, SelectionChangeData } from "./SelectionChangeData";
 import * as aggtree from "aggtree";
 
 import { NumFormatOptions } from "../NumFormatOptions";
+import { columnLayoutKey, readColumnLayout, writeColumnLayout } from "./ui/prefs";
 
 /** How a % change from the previous key shows: 12.5%. */
 const PCT_CHANGE_FORMAT = new NumFormatOptions({ percent: true, decimalPlaces: 1 });
@@ -47,6 +48,7 @@ export interface GridPaneProps {
   clipboard: SimpleClipboard;
   openURL: OpenURLFn;
   embedded: boolean;
+  desktopControls?: DesktopGridControls;
   onCellClick?: (cell: CellClickData) => void;
   onSelectionChange?: (data: SelectionChangeData) => void;
 }
@@ -59,6 +61,7 @@ const GridPaneInternal: React.FunctionComponent<GridPaneProps> = ({
   clipboard,
   openURL,
   embedded,
+  desktopControls,
   onCellClick,
   onSelectionChange,
 }) => {
@@ -74,6 +77,17 @@ const GridPaneInternal: React.FunctionComponent<GridPaneProps> = ({
   const { dataView } = viewState;
   const viewParams = shownParams(viewState);
   const baseSchema = shownSchema(viewState);
+  const layoutKey = appState.rememberColumnLayout ? columnLayoutKey(viewState.dsPath) : undefined;
+  const layout = React.useMemo(() => readColumnLayout(layoutKey), [layoutKey]);
+  const previous = useRef(viewState);
+  React.useLayoutEffect(() => {
+    const old = previous.current;
+    previous.current = viewState;
+    if (old.initialViewParams === viewState.initialViewParams && old.viewParams.columnOrder !== viewState.viewParams.columnOrder) {
+      const order = viewState.viewParams.orderedColumns(viewState.baseSchema.columns);
+      writeColumnLayout(layoutKey, (saved) => ({ ...saved, order }));
+    }
+  }, [layoutKey, viewState]);
   const { showColumnHistograms } = viewParams;
   const histoMap = viewState.queryView?.histoMap;
 
@@ -510,6 +524,14 @@ const GridPaneInternal: React.FunctionComponent<GridPaneProps> = ({
     onGridClick,
     onGridSelectionChange: onSelectionChange ? onGridSelectionChange : undefined,
     onSetColumnOrder,
+    onFilterByCell: desktopControls ? (cid, value, exclude) => actions.filterByCell(cid, value, exclude, stateRef) : undefined,
+    defaultColumnWidths: layout.widths,
+    onResizeColumn: (cid, width) => writeColumnLayout(layoutKey, (saved) => ({
+      ...saved, widths: { ...saved.widths, [cid]: width },
+    })),
+    defaultFreezeFirst: layout.frozen,
+    onFreezeFirst: (frozen) => writeColumnLayout(layoutKey, (saved) => ({ ...saved, frozen })),
+    desktopControls,
     renderHeaderMenu,
     renderHeaderPanel,
     selectedColumns,
@@ -534,7 +556,7 @@ const GridPaneInternal: React.FunctionComponent<GridPaneProps> = ({
     embedded,
   };
 
-  return <DomDataGrid {...dataGridProps} />;
+  return <DomDataGrid key={layoutKey} {...dataGridProps} />;
 };
 
 // TODO: It might be better to move this memoization down a level into DataGrid,

@@ -1,6 +1,6 @@
 /*
- * The filter bar, below the grid (in place of the old footer): a chip per
- * condition, All/Any, + Filter, Clear all, and the row counts.
+ * A chip per condition, All/Any, + Filter and Clear all. In the desktop
+ * window the row counts are in a separate status bar below the grid.
  *
  * Changes apply as they're made, after a short delay. Esc in a chip's
  * popover puts the filter back as it was when the popover opened.
@@ -51,6 +51,7 @@ export interface FilterBarProps {
   stateRef: StateRef<AppState>;
   onFilter?: (filterExp: FilterExp) => void;
   rightFooterSlot?: JSX.Element;
+  aboveGrid?: boolean;
 }
 
 let nextChipId = 1;
@@ -71,6 +72,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   stateRef,
   onFilter,
   rightFooterSlot,
+  aboveGrid = false,
 }) => {
   const viewState = appState.viewState;
   const schema = viewState.baseSchema;
@@ -233,7 +235,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
     chip.kind === "search" ? "任意列" : chip.column ? schema.displayName(chip.column) : "";
 
   return (
-    <div className="tad-ui tui-filterbar" role="toolbar" aria-label="筛选">
+    <div className={"tad-ui tui-filterbar" + (aboveGrid ? " tui-filterbar-top" : "")} role="toolbar" aria-label="筛选">
       <span className="tui-filterbar-icon" title="筛选条件">
         <FilterGlyph />
       </span>
@@ -284,7 +286,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             <Popover.Portal>
               <Popover.Content
                 className="tad-ui tui-pop"
-                side="top"
+                side={aboveGrid ? "bottom" : "top"}
                 align="start"
                 sideOffset={8}
                 collisionPadding={8}
@@ -311,6 +313,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         onOpenChange={setAddOpen}
         onPick={addFilter}
         onPickSearch={() => addChip(newSearchChip(schema))}
+        side={aboveGrid ? "bottom" : "top"}
       />
       {bar.chips.length > 0 ? (
         <button
@@ -325,10 +328,10 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           清除全部
         </button>
       ) : null}
-      <div className="tui-filterbar-right">
+      {!aboveGrid ? <div className="tui-filterbar-right">
         <RowCounts appState={appState} />
         {rightFooterSlot}
-      </div>
+      </div> : null}
     </div>
   );
 };
@@ -345,7 +348,8 @@ const AddFilter: React.FC<{
   onPick: (column: string) => void;
   /** "Any column": search the text columns (#198). */
   onPickSearch: () => void;
-}> = ({ schema, columns: own, filtered, open, onOpenChange, onPick, onPickSearch }) => {
+  side: "top" | "bottom";
+}> = ({ schema, columns: own, filtered, open, onOpenChange, onPick, onPickSearch, side }) => {
   const [search, setSearch] = useState("");
   // Picking a column opens its chip's popover, which takes the focus; so the
   // list mustn't give the focus back to "+ Filter" as it closes:
@@ -383,7 +387,7 @@ const AddFilter: React.FC<{
       <Popover.Portal>
         <Popover.Content
           className="tad-ui tui-pop tui-narrow"
-          side="top"
+          side={side}
           align="start"
           sideOffset={8}
           collisionPadding={8}
@@ -463,19 +467,21 @@ const AddFilter: React.FC<{
  * The number of rows the grid shows, and (when filtered or pivoted) how many
  * pass the filter, of how many. The first number is always the grid's.
  */
-const RowCounts: React.FC<{ appState: AppState }> = ({ appState }) => {
+export const RowCounts: React.FC<{ appState: AppState }> = ({ appState }) => {
   const queryView = appState.viewState.queryView;
   if (!queryView) {
     return null;
   }
   const { rowCount, baseRowCount, filterRowCount } = queryView;
-  const pivoted = filterRowCount !== rowCount;
-  const filtered = filterRowCount !== baseRowCount;
+  const { vpivots, colPivot, filterExp } = appState.viewState.viewParams;
+  const pivoted = vpivots.length > 0 || colPivot.length > 0;
+  const filtered = filterExp.opArgs.length > 0;
   const rest = pivoted
-    ? ` 行（来自 ${fmtCount(filterRowCount)} 行${filtered ? `，原表共 ${fmtCount(baseRowCount)} 行` : ""}）`
+    ? ` 行（来自 ${fmtCount(filterRowCount)} 行${filterRowCount !== baseRowCount ? `，原表共 ${fmtCount(baseRowCount)} 行` : ""}）`
     : filtered ? ` / ${fmtCount(baseRowCount)} 行` : " 行";
   return (
     <span className="footer-value">
+      {pivoted ? "视图 " : filtered ? "筛选后 " : ""}
       <span className="tui-rows-shown">{fmtCount(rowCount)}</span>
       {rest}
     </span>

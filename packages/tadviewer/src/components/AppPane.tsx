@@ -1,7 +1,7 @@
 import * as React from "react";
 import { default as ReactDefault, useEffect, useRef } from "react";
 import { GridPane, OpenURLFn } from "./GridPane";
-import { FilterBar } from "./ui/FilterBar";
+import { FilterBar, RowCounts } from "./ui/FilterBar";
 import { ViewSidebar } from "./ui/ViewSidebar";
 import { ActivityBar } from "./ui/ActivityBar";
 import { DataSourcePanel } from "./ui/DataSourcePanel";
@@ -39,6 +39,7 @@ export interface AppPaneBaseProps {
   rightFooterSlot?: JSX.Element;
   fileActions?: React.ReactNode;
   onDropFiles?: (files: File[]) => void;
+  onBeginExport?: () => void;
   onFilter?: (filterExp: FilterExp) => void;
   onBrowseExportPath?: (exportFormat: ExportFormat) => void;
   onExportFile?: (
@@ -97,6 +98,7 @@ export const AppPane: React.FunctionComponent<AppPaneProps> = ({
   rightFooterSlot,
   fileActions,
   onDropFiles,
+  onBeginExport,
   onFilter,
   onBrowseExportPath,
   onExportFile,
@@ -160,11 +162,19 @@ export const AppPane: React.FunctionComponent<AppPaneProps> = ({
       timerShowModal(viewState.loadingTimer) ? (
         <LoadingOverlay embedded={embedded} />
       ) : null;
+    const desktopControls = fileActions ? {
+      fileActions,
+      onExport: onBeginExport,
+      beforeGrid: <>
+        <FilterBar appState={appState} stateRef={stateRef} onFilter={onFilter} aboveGrid />
+        <FormulaBar viewState={viewState} stateRef={stateRef} />
+      </>,
+      footer: <><RowCounts appState={appState} />{rightFooterSlot}</>,
+    } : undefined;
     centerPane = (
       <div className="center-app-pane tui-center">
-        {fileActions ? <div className="tad-ui tui-file-toolbar">{fileActions}</div> : null}
         {loadingModal}
-        <FormulaBar viewState={viewState} stateRef={stateRef} />
+        {!desktopControls ? <FormulaBar viewState={viewState} stateRef={stateRef} /> : null}
         <GridPane
           appState={appState}
           viewState={appState.viewState}
@@ -174,14 +184,15 @@ export const AppPane: React.FunctionComponent<AppPaneProps> = ({
           embedded={embedded}
           onCellClick={onCellClick}
           onSelectionChange={onSelectionChange}
+          desktopControls={desktopControls}
         />
         <Toast toast={appState.toast} stateRef={stateRef} />
-        <FilterBar
+        {!desktopControls ? <FilterBar
           appState={appState}
           stateRef={stateRef}
           rightFooterSlot={rightFooterSlot}
           onFilter={onFilter}
-        />
+        /> : null}
       </div>
     );
   } else {

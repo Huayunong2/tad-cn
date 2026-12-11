@@ -13,11 +13,9 @@
  *
  * Rows are virtualized by TanStack using that virtual offset (we supply it
  * through observeElementOffset instead of letting TanStack read scrollTop).
- * Columns are virtualized horizontally by TanStack as usual; the pivot column
- * is always rendered and frozen with position: sticky.
+ * Columns are virtualized horizontally by TanStack; a frozen leading column
+ * is always rendered and kept in view with position: sticky.
  *
- * Not yet implemented: auto-scrolling while drag-selecting past the edge of
- * the grid, column histograms for the pivot column, a row number column.
  */
 import { ColumnColoring, textOn } from "../colorScales";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -40,7 +38,8 @@ import { NumericColumnHistogram } from "./ColumnHistogram";
 import { DataGridProps, HeaderPanel } from "./gridTypes";
 import "./DomDataGrid.css";
 import { LoadingOverlay } from "./ui/Dialogs";
-import { Calendar, Check, CircleHelp, Clock } from "./ui/icons";
+import { Calendar, Check, CircleHelp, Clock, Search, X } from "./ui/icons";
+import { ColumnJump } from "./ui/ColumnJump";
 import type { StackedCell } from "../colPivots";
 import type { CellLinker } from "../FormatOptions";
 import {
@@ -421,6 +420,7 @@ function layoutColumns(
 }
 
 interface GridRowProps {
+  gridId: string;
   rowIndex: number;
   item: DataRow | null;
   columns: ColumnMeta[];
@@ -437,12 +437,14 @@ interface GridRowProps {
   /** range of selected columns in this row, or -1 */
   selFrom: number;
   selTo: number;
+  selectionEdge: string;
   /** column of the focused cell if it's in this row, or -1 */
   focusCol: number;
   foundCol: number;
 }
 
 const GridRow = React.memo(function GridRow({
+  gridId,
   rowIndex,
   item,
   columns,
@@ -455,6 +457,7 @@ const GridRow = React.memo(function GridRow({
   pivotText,
   selFrom,
   selTo,
+  selectionEdge,
   focusCol,
   foundCol,
 }: GridRowProps) {
@@ -466,21 +469,29 @@ const GridRow = React.memo(function GridRow({
     if (meta.cellClass) {
       className += " " + meta.cellClass;
     }
-    if (ci.index >= selFrom && ci.index <= selTo) {
-      className += " tad-grid-selected";
+    const selected = ci.index >= selFrom && ci.index <= selTo;
+    if (selected) {
+      className += " tad-grid-selected" + selectionEdge;
+      if (ci.index === selFrom) className += " tad-grid-sel-left";
+      if (ci.index === selTo) className += " tad-grid-sel-right";
     }
     if (ci.index === foundCol) className += " tad-grid-found";
     if (ci.index === focusCol) {
       className += " tad-grid-focus";
     }
     const style = { width: ci.size };
+    const cellAttributes = {
+      id: `${gridId}-${rowIndex}-${ci.index}`,
+      role: "gridcell",
+      "aria-colindex": ci.index + 1,
+      "aria-selected": selected,
+      "data-col": ci.index,
+    } as const;
     if (item == null) {
       return (
         <div
           key={ci.index}
-          role="gridcell"
-          aria-colindex={ci.index + 1}
-          data-col={ci.index}
+          {...cellAttributes}
           className={className}
           style={style}
         />
@@ -498,9 +509,7 @@ const GridRow = React.memo(function GridRow({
       return (
         <div
           key={ci.index}
-          role="gridcell"
-          aria-colindex={ci.index + 1}
-          data-col={ci.index}
+          {...cellAttributes}
           className={className + " tad-grid-pivot-cell pivot-column" + (lcolor ? " tad-grid-colored" : "")}
           style={lcolor ? { ...style, background: lcolor.bg, color: textOn(lcolor) } : style}
           title={lcolor && lc!.by !== null ? `${text} · ${lc!.by}: ${lc!.sourceText(lv)}` : undefined}
@@ -521,9 +530,7 @@ const GridRow = React.memo(function GridRow({
     return (
       <div
         key={ci.index}
-        role="gridcell"
-        aria-colindex={ci.index + 1}
-        data-col={ci.index}
+        {...cellAttributes}
         className={className + content.extraClass + colorClass}
         style={cellStyle}
         title={
@@ -546,9 +553,7 @@ const GridRow = React.memo(function GridRow({
         (rowIndex % 2 ? " tad-grid-row-alt" : "") +
         (isAggregate ? " grid-aggregate-row" : "") +
         (item != null && item._tad_depth === 0 ? " tad-grid-total-row" : "") +
-        (item == null ? " tad-grid-loading-row" : "") +
-        // A row in the selection is tinted across the grid, to follow it (#300):
-        (selFrom >= 0 ? " tad-grid-row-insel" : "")
+        (item == null ? " tad-grid-loading-row" : "")
       }
       style={{ width: totalWidth }}
     >
@@ -607,6 +612,12 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     renderColPivotOptions,
     clipboard,
     embedded,
+    onFilterByCell,
+    defaultColumnWidths,
+    onResizeColumn,
+    defaultFreezeFirst,
+    onFreezeFirst,
+    desktopControls,
   } = props;
 
   const schema = dataView?.schema;
@@ -693,7 +704,10 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     stacked,
   ]);
 
-  const frozenCount = isPivoted ? 1 : 0;
+  const [freezeFirst, setFreezeFirst] = React.useState(defaultFreezeFirst ?? false);
+  const frozenCount = columns.length > 0 && (isPivoted || freezeFirst) ? 1 : 0;
+  const [viewportWidth, setViewportWidth] = React.useState(0);
+  const gridId = React.useId();
 
   // The grid's fonts, for measuring text (read once the grid is mounted):
   const [fonts, setFonts] = React.useState<GridFonts>(DEFAULT_FONTS);
@@ -701,24 +715,24 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
   // Column widths: estimated from the loaded rows when a column first
   // appears (as in the SlickGrid DataGrid), unless the user has resized it.
   const [userWidths, setUserWidths] = React.useState<{ [cid: string]: number }>(
-    {}
+    defaultColumnWidths ?? {}
   );
-  const estWidths = React.useRef<{ [cid: string]: WidthEstimate }>({});
+  const estWidths = React.useRef(new Map<string, WidthEstimate>());
   const estFonts = React.useRef(fonts);
-  const colWidths: number[] = React.useMemo(() => {
+  const preferredWidths: number[] = React.useMemo(() => {
     if (estFonts.current !== fonts) {
-      estWidths.current = {};
+      estWidths.current.clear();
       estFonts.current = fonts;
     }
     const hasData = dataView != null && dataView.getItemCount() > 0;
     const totalsShown = hasData && showsTotals(dataView!);
     return columns.map((meta) => {
       const userWidth = userWidths[meta.cid];
-      if (userWidth != null) {
+      if (typeof userWidth === "number") {
         return userWidth;
       }
       const isPivot = meta.cid === "_tad_pivot";
-      const cached = estWidths.current[meta.cid];
+      const cached = estWidths.current.get(meta.cid);
       if (!hasData) {
         return cached?.width ?? DEFAULT_COL_WIDTH;
       }
@@ -745,10 +759,14 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
         // (no narrower than before, so the columns don't jump around)
         est.width = Math.max(est.width, cached.width);
       }
-      estWidths.current[meta.cid] = est;
+      estWidths.current.set(meta.cid, est);
       return est.width;
     });
   }, [columns, userWidths, dataView, fonts, pivotCountColumn, stacked, colPivotTitle, labelHeader, renderRowLabelOptions, pivotText]);
+  const colWidths = React.useMemo(() => {
+    if (!frozenCount || !viewportWidth || preferredWidths[0] <= viewportWidth - 96) return preferredWidths;
+    return [Math.min(preferredWidths[0], Math.max(MIN_COL_WIDTH, viewportWidth - 96)), ...preferredWidths.slice(1)];
+  }, [frozenCount, preferredWidths, viewportWidth]);
 
   const colStarts: number[] = React.useMemo(() => {
     const starts: number[] = [];
@@ -810,8 +828,10 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     if (!el) {
       return;
     }
-    const update = () =>
+    const update = () => {
       setBodyHeight(Math.max(0, el.clientHeight - headerHeightRef.current));
+      setViewportWidth(el.clientWidth);
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -1075,6 +1095,7 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
   // ------------------------------------------------------------- selection
 
   const [selection, setSelection] = React.useState<Selection | null>(null);
+  const [cellMenu, setCellMenu] = React.useState<{ x: number; y: number; meta: ColumnMeta; value: reltab.Scalar } | null>(null);
   const selectionRef = React.useRef(selection);
   selectionRef.current = selection;
 
@@ -1130,6 +1151,8 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     findRequest.current++;
     setFindMatch(null);
     setFindStatus("");
+    setSelection(null);
+    setCellMenu(null);
   }, [dataView?.query, columnOrder]);
 
   React.useEffect(() => {
@@ -1144,25 +1167,38 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     rootRef.current?.focus({ preventScroll: true });
   };
 
+  const openFind = () => {
+    setFindOpen(true);
+    findInput.current?.select();
+  };
+
   React.useEffect(() => {
-    const open = () => {
-      setFindOpen(true);
-      findInput.current?.select();
-    };
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== "f" ||
           (embedded && !rootRef.current?.parentElement?.contains(document.activeElement))) return;
       e.preventDefault();
-      open();
+      openFind();
     };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("tad-find", open);
+    window.addEventListener("tad-find", openFind);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("tad-find", open);
+      window.removeEventListener("tad-find", openFind);
       findRequest.current++;
     };
   }, [embedded]);
+
+  const jumpToColumn = (col: number) => {
+    const y = virtualYRef.current;
+    const top = Math.floor(y / ROW_HEIGHT);
+    const current = selection?.focus.row;
+    const row = current !== undefined && current >= top && current < Math.ceil((y + bodyHeight) / ROW_HEIGHT)
+      ? current : Math.max(0, Math.min(top, rowCount - 1));
+    const target = { row, col };
+    if (rowCount > 0) setSelection({ anchor: target, focus: target });
+    revealCell(target);
+    rootRef.current?.focus({ preventScroll: true });
+  };
 
   const runFind = async (direction: 1 | -1) => {
     if (!dataView || !findTerm) return;
@@ -1496,6 +1532,25 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     }
   };
 
+  const openCellMenu = (cell: CellPos, x: number, y: number) => {
+    const meta = columns[cell.col];
+    const item = dataView?.getItem(cell.row);
+    if (!onFilterByCell || !meta || !item || meta.spread || meta.kind === "pivot" || meta.kind === "hidden" ||
+        isInternalColumn(meta.cid) || (isPivoted && !item._tad_isLeaf)) return false;
+
+    const value = item[meta.cid];
+    if (value !== null && typeof value !== "string" && typeof value !== "boolean" &&
+        typeof value !== "bigint" && !(typeof value === "number" && Number.isFinite(value))) return false;
+    setSelection({ anchor: cell, focus: cell });
+    setCellMenu({ x, y, meta, value });
+    return true;
+  };
+
+  const handleBodyContextMenu = (e: React.MouseEvent) => {
+    const cell = cellFromPoint(e.clientX, e.clientY);
+    if (cell && openCellMenu(cell, e.clientX, e.clientY)) e.preventDefault();
+  };
+
   // Tooltip for text that doesn't fit:
   const handleBodyPointerOver = (e: React.PointerEvent) => {
     const cellEl = (e.target as HTMLElement).closest<HTMLElement>(".tad-grid-cell");
@@ -1536,6 +1591,12 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
       anchor: { row: 0, col: 0 },
       focus: { row: 0, col: 0 },
     };
+    if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+      const { row, col } = sel.focus;
+      const rect = document.getElementById(`${gridId}-${row}-${col}`)?.getBoundingClientRect();
+      if (rect && openCellMenu(sel.focus, rect.left + 12, rect.bottom)) e.preventDefault();
+      return;
+    }
     if (e.key === "Enter") {
       e.preventDefault();
       clickCell(sel.focus);
@@ -1759,18 +1820,24 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     const startX = e.clientX;
     const startWidth = colWidths[colIndex];
     const handle = e.currentTarget as HTMLElement;
+    let finalWidth = startWidth;
     handle.classList.add("tad-grid-resize-active");
     const onMove = (me: PointerEvent) => {
-      const width = Math.max(MIN_COL_WIDTH, Math.round(startWidth + me.clientX - startX));
+      const maxWidth = colIndex < frozenCount ? Math.max(MIN_COL_WIDTH, viewportWidth - 96) : Infinity;
+      const width = clamp(Math.round(startWidth + me.clientX - startX), MIN_COL_WIDTH, maxWidth);
+      finalWidth = width;
       setUserWidths((w) => (w[cid] === width ? w : { ...w, [cid]: width }));
     };
     const onUp = () => {
       handle.classList.remove("tad-grid-resize-active");
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (finalWidth !== startWidth) onResizeColumn?.(cid, finalWidth);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   };
 
   // The header only changes with the columns, not when scrolling vertically,
@@ -2214,6 +2281,7 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
     return (
       <GridRow
         key={r % slots}
+        gridId={gridId}
         rowIndex={r}
         item={dataView ? dataView.getItem(r) : null}
         columns={columns}
@@ -2226,6 +2294,7 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
         pivotText={pivotText}
         selFrom={inSel ? selRange!.c0 : -1}
         selTo={inSel ? selRange!.c1 : -1}
+        selectionEdge={(r === selRange?.r0 ? " tad-grid-sel-top" : "") + (r === selRange?.r1 ? " tad-grid-sel-bottom" : "")}
         focusCol={selection && selection.focus.row === r ? selection.focus.col : -1}
         foundCol={findMatch?.row === r ? findMatch.column : -1}
       />
@@ -2237,9 +2306,33 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
 
   const physH = ss.physicalHeight(geometry);
   const lm = showLoadingModal ? <LoadingOverlay embedded={embedded} /> : null;
+  const focus = selection?.focus;
+  const activeCellId = focus && rowItems.some((row) => row.index === focus.row) && colItems.some((col) => col.index === focus.col)
+    ? `${gridId}-${focus.row}-${focus.col}` : undefined;
+  const count = (n: number) => n.toLocaleString(getNumberLocale());
 
   return (
     <div className="gridPaneOuter">
+      {desktopControls ? (
+        <div className="tad-ui tui-file-toolbar tui-table-toolbar" role="group" aria-label="表格工具">
+          <div className="tui-toolbar-group">{desktopControls.fileActions}</div>
+          <div className="tui-toolbar-group">
+            <button type="button" className="tui-btn" title="表内查找（Ctrl+F）" aria-expanded={findOpen}
+              onClick={openFind}><Search size={14} aria-hidden="true" />查找</button>
+            <ColumnJump columns={columns} onPick={jumpToColumn} />
+            <button type="button" className="tui-btn" aria-pressed={frozenCount > 0}
+              disabled={!!isPivoted || columns.length < 2}
+              title={isPivoted ? "透视标签列已冻结" : "横向滚动时保留首列"}
+              onClick={() => { setFreezeFirst(!freezeFirst); onFreezeFirst?.(!freezeFirst); }}>
+              冻结首列
+            </button>
+          </div>
+          {desktopControls.onExport ? (
+            <button type="button" className="tui-btn tui-toolbar-export" onClick={desktopControls.onExport}>导出…</button>
+          ) : null}
+        </div>
+      ) : null}
+      {desktopControls?.beforeGrid}
       {findOpen ? (
         <form
           className="tad-ui tui-grid-find"
@@ -2275,7 +2368,7 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
           <span role="status">{findStatus}</span>
         </form>
       ) : null}
-      {copyStatus ? (
+      {copyStatus && !desktopControls ? (
         <div className="tad-ui tui-grid-copy-status">
           <span role="status">{copyStatus}</span>
           <button type="button" className="tui-btn" onClick={() => setCopyStatus("")}>关闭</button>
@@ -2287,9 +2380,11 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
             ref={rootRef}
             className={"tad-grid" + (scrolledX ? " tad-grid-scrolled-x" : "")}
             role="grid"
+            aria-label="数据表格"
             aria-rowcount={rowCount + 1}
             aria-colcount={columns.length}
             aria-multiselectable={true}
+            aria-activedescendant={activeCellId}
             tabIndex={0}
             onKeyDown={handleKeyDown}
           >
@@ -2331,6 +2426,7 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
                   onPointerCancel={handleBodyPointerCancel}
                   onPointerOver={handleBodyPointerOver}
                   onClick={handleBodyClick}
+                  onContextMenu={handleBodyContextMenu}
                 >
                   <div ref={rowsRef} className="tad-grid-rows">
                     {rows}
@@ -2344,6 +2440,46 @@ export const DomDataGrid: React.FunctionComponent<DataGridProps> = (
           </div>
         ) : null}
       </div>
+      {desktopControls ? (
+        <div className="tad-ui tui-table-status" role="group" aria-label="表格状态">
+          <div className="tui-status-selection">
+            {selRange ? <span>已选 {count(selRange.r1 - selRange.r0 + 1)} 行 × {count(selRange.c1 - selRange.c0 + 1)} 列</span> : null}
+            {copyStatus ? <>
+              <span className="tui-status-copy" role="status">{copyStatus}</span>
+              <button type="button" className="tui-iconbtn" aria-label="关闭复制提示" onClick={() => setCopyStatus("")}>
+                <X size={12} aria-hidden="true" />
+              </button>
+            </> : null}
+          </div>
+          <div className="tui-status-counts">
+            {desktopControls.footer}
+            <span>{count(columns.length)} 列</span>
+          </div>
+        </div>
+      ) : null}
+      {cellMenu ? (
+        <DropdownMenu.Root open onOpenChange={(open) => { if (!open) setCellMenu(null); }}>
+          <DropdownMenu.Trigger asChild>
+            <button type="button" tabIndex={-1} aria-hidden="true" className="tui-cell-menu-anchor"
+              style={{ left: cellMenu.x, top: cellMenu.y }} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content className="tad-ui tui-menu" aria-label="单元格筛选" align="start" sideOffset={2}
+              collisionPadding={8} onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                rootRef.current?.focus({ preventScroll: true });
+              }}>
+              <DropdownMenu.Label className="tui-cell-menu-label" title={cellMenu.meta.title}>{cellMenu.meta.title}</DropdownMenu.Label>
+              <DropdownMenu.Item className="tui-mi" onSelect={() => onFilterByCell?.(cellMenu.meta.cid, cellMenu.value, false)}>
+                {cellMenu.value === null ? "仅保留空值（NULL）" : "仅保留此值"}
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className="tui-mi" onSelect={() => onFilterByCell?.(cellMenu.meta.cid, cellMenu.value, true)}>
+                {cellMenu.value === null ? "排除空值（NULL）" : "排除此值"}
+              </DropdownMenu.Item>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      ) : null}
       {lm}
     </div>
   );

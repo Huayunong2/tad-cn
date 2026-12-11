@@ -67,6 +67,7 @@ export interface AppStateProps {
   appLoadingTimer: Timer;
   activity: Activity;
   showRecordCount: boolean;
+  rememberColumnLayout: boolean;
   toast: ToastState | null;
 }
 
@@ -88,6 +89,7 @@ const defaultAppStateProps: AppStateProps = {
   appLoadingTimer: new Timer(),
   activity: "None",
   showRecordCount: true,
+  rememberColumnLayout: false,
   toast: null,
 };
 
@@ -112,5 +114,6 @@ export class AppState extends Immutable.Record(defaultAppStateProps) {
   public readonly appLoadingTimer!: Timer;
   public readonly activity!: Activity;
   public readonly showRecordCount!: boolean;
+  public readonly rememberColumnLayout!: boolean;
   public readonly toast!: ToastState | null;
 }

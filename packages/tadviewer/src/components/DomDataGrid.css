@@ -58,16 +58,18 @@
     "Segoe UI", Roboto, "Noto Sans CJK SC", "Source Han Sans SC",
     "Microsoft YaHei", "PingFang SC", sans-serif;
   --tad-grid-bg: #ffffff;
-  --tad-grid-header-bg: #f2f6fb;
-  --tad-grid-alt-bg: #f8fafd;
-  --tad-grid-text: #172639;
-  --tad-grid-text-dim: #56667b;
-  --tad-grid-line: #e5ebf3;
-  --tad-grid-header-line: #cfdae9;
-  --tad-grid-hover-bg: #eef5fd;
-  --tad-grid-selection-bg: #d9eaff;
-  --tad-grid-selected-row-bg: #edf5ff;
-  --tad-grid-selection-ring: #377fe3;
+  --tad-grid-header-bg: #f1f4f8;
+  --tad-grid-alt-bg: #f8fafc;
+  --tad-grid-text: #1c2939;
+  --tad-grid-text-dim: #4b5b6e;
+  --tad-grid-line: #e5eaf0;
+  --tad-grid-header-line: #cdd7e3;
+  --tad-grid-hover-bg: #edf2f7;
+  --tad-grid-selection-bg: #dbeafe;
+  --tad-grid-selection-edge: #2772c9;
+  --tad-grid-selection-ring: #1748af;
+  --tad-grid-selection-tint: rgba(33, 104, 191, 0.16);
+  --tad-grid-find-ring: #884c00;
   --tad-grid-null-text: #596b81;
   --tad-grid-null-bg: #f4f7fb;
   --tad-grid-true-text: #465870;
@@ -108,20 +110,27 @@
   font-feature-settings: "tnum", "zero", "ss01", "ss02", "calt" 0;
 }
 
+.tad-grid:focus-visible:not([aria-activedescendant]) {
+  outline: 2px solid var(--tad-grid-selection-ring);
+  outline-offset: -2px;
+}
+
 .tad-dark .tad-grid,
 .tad-dark .footer,
 .tad-dark .tad-ui {
-  --tad-grid-bg: #151c26;
-  --tad-grid-header-bg: #1e2937;
-  --tad-grid-alt-bg: #18212d;
-  --tad-grid-selection-ring: #83b8ff;
+  --tad-grid-bg: #171e28;
+  --tad-grid-header-bg: #232e3d;
+  --tad-grid-alt-bg: #1b2430;
+  --tad-grid-selection-ring: #a6ceff;
   --tad-grid-text: #e8eff8;
   --tad-grid-text-dim: #a8b7cb;
   --tad-grid-line: #293544;
   --tad-grid-header-line: #34455a;
-  --tad-grid-hover-bg: #1d2a39;
-  --tad-grid-selection-bg: #244b75;
-  --tad-grid-selected-row-bg: #1a3048;
+  --tad-grid-hover-bg: #273646;
+  --tad-grid-selection-bg: #273f60;
+  --tad-grid-selection-edge: #76aff4;
+  --tad-grid-selection-tint: rgba(95, 161, 249, 0.21);
+  --tad-grid-find-ring: #ffc575;
   --tad-grid-null-text: #a8b7cb;
   --tad-grid-null-bg: #141b24;
   --tad-grid-true-text: #c3d0e1;
@@ -369,11 +378,6 @@
   --tad-grid-row-bg: var(--tad-grid-hover-bg);
 }
 
-/* The selection's rows, across the grid (#300): */
-.tad-grid .tad-grid-row-insel .tad-grid-cell {
-  background: var(--tad-grid-selected-row-bg);
-}
-
 .tad-grid .tad-grid-cell.data-cell-numeric {
   text-align: right;
 }
@@ -412,7 +416,7 @@
   text-decoration: underline;
 }
 
-/* frozen (pivot) column */
+/* Frozen leading column */
 .tad-grid .tad-grid-frozen {
   position: sticky;
   left: 0;
@@ -546,18 +550,24 @@
   color: var(--tad-grid-fx-bad);
 }
 
-/* selection */
-/*
- * Colours by value (the cell's own background and text colour, inline):
- * selected cells keep their colour, under the selection's tint.
- */
-.tad-grid .tad-grid-cell.tad-grid-colored.tad-grid-selected {
-  box-shadow: inset 0 0 0 999px rgba(41, 101, 204, 0.28);
+.tad-grid .tad-grid-cell.tad-grid-selected {
+  box-shadow:
+    inset 0 0 0 var(--tad-focus-width, 0px) var(--tad-grid-selection-ring),
+    inset var(--tad-sel-left, 0px) 0 var(--tad-grid-selection-edge),
+    inset var(--tad-sel-right, 0px) 0 var(--tad-grid-selection-edge),
+    inset 0 var(--tad-sel-top, 0px) var(--tad-grid-selection-edge),
+    inset 0 var(--tad-sel-bottom, 0px) var(--tad-grid-selection-edge),
+    inset 0 0 0 999px var(--tad-sel-tint, transparent);
 }
 
-.tad-grid .tad-grid-cell.tad-grid-colored.tad-grid-selected.tad-grid-focus {
-  box-shadow: inset 0 0 0 2px var(--tad-grid-selection-ring), inset 0 0 0 999px rgba(41, 101, 204, 0.28);
+.tad-grid .tad-grid-cell.tad-grid-colored.tad-grid-selected {
+  --tad-sel-tint: var(--tad-grid-selection-tint);
 }
+
+.tad-grid-sel-left { --tad-sel-left: 1px; }
+.tad-grid-sel-right { --tad-sel-right: -1px; }
+.tad-grid-sel-top { --tad-sel-top: 1px; }
+.tad-grid-sel-bottom { --tad-sel-bottom: -1px; }
 
 /* The legend under a coloured column's header (as in the mock-up) */
 .tad-grid .tad-grid-legend {
@@ -570,11 +580,11 @@
 }
 
 .tad-grid .tad-grid-cell.tad-grid-focus {
-  box-shadow: inset 0 0 0 2px var(--tad-grid-selection-ring);
+  --tad-focus-width: 2px;
 }
 
 .tad-grid:not(:focus-within) .tad-grid-cell.tad-grid-focus {
-  box-shadow: inset 0 0 0 1px var(--tad-grid-selection-ring);
+  --tad-focus-width: 1px;
 }
 
 /* A column pivot's stacked header (doc/direct-plan.md, phase 4), as on the
