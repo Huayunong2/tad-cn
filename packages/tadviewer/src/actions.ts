@@ -135,10 +135,15 @@ export const setQueryView = async (
   );
 };
 
+const withAddedColumns = (vp: ViewParams, ids: string[]): ViewParams => {
+  return ids.length ? vp.set("displayColumns", [...new Set([...vp.displayColumns, ...ids])]) as ViewParams : vp;
+};
+
 export const replaceCurrentView = async (
   dsPath: DataSourcePath,
   stateRef: StateRef<AppState>,
-  viewParams?: ViewParams
+  viewParams?: ViewParams,
+  previousColumns?: readonly string[]
 ): Promise<void> => {
   console.log("*** replaceCurrentView: dsPath: ", dsPath);
   const appState = mutableGet(stateRef);
@@ -184,6 +189,9 @@ export const replaceCurrentView = async (
   } else {
     // A view saved before 1.0 calls the row count "Rec":
     viewParams = withRecordCountId(viewParams, baseSchema, recordCount);
+    if (previousColumns) {
+      viewParams = withAddedColumns(viewParams, displayColumns.filter((id) => !previousColumns.includes(id)));
+    }
   }
   // A saved view's calculated columns, checked again (see calcColumns.ts):
   let calcErrors: { [id: string]: string } = {};
@@ -273,23 +281,24 @@ export const replaceView = async (path: DataSourcePath, stateRef: StateRef<AppSt
  * a Parquet file is read each time anyway. The view's unsaved changes and
  * undo history stay.
  */
-export const reloadView = async (stateRef: StateRef<AppState>): Promise<void> => {
+export const reloadView = async (stateRef: StateRef<AppState>, savedCsv?: reltab.CsvReadOptions): Promise<void> => {
   const vs = mutableGet(stateRef).viewState;
   if (vs == null || vs.dsPath == null) {
     return;
   }
   const { dsPath, viewParams, initialViewParams, undoHistory, colSel } = vs;
+  const path = savedCsv ? { ...dsPath, csv: savedCsv } : dsPath;
+  const previousColumns = savedCsv ? vs.tableSchema.columns : undefined;
   try {
     await startAppLoadingTimer(stateRef);
-    await replaceCurrentView(dsPath, stateRef, viewParams);
-    await awaitableUpdate_(stateRef, (st: AppState) =>
-      st.viewState?.dsPath === dsPath
-        ? (st.set(
-            "viewState",
-            st.viewState.set("initialViewParams", initialViewParams).set("undoHistory", undoHistory).set("colSel", colSel)
-          ) as AppState)
-        : st
-    );
+    await replaceCurrentView(path, stateRef, viewParams, previousColumns);
+    await awaitableUpdate_(stateRef, (st: AppState) => {
+      const view = st.viewState;
+      if (view?.dsPath !== path) return st;
+      const added = previousColumns ? view.tableSchema.columns.filter((id) => !previousColumns.includes(id)) : [];
+      const original = viewParams === initialViewParams ? view.viewParams : withAddedColumns(initialViewParams, added);
+      return st.set("viewState", view.set("initialViewParams", original).set("undoHistory", undoHistory).set("colSel", colSel)) as AppState;
+    });
   } catch (err) {
     reportOpenError(dsPath, err, stateRef);
   } finally {

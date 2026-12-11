@@ -1,8 +1,12 @@
 # Tad CN
 
-Tad CN 是 [Tad](https://github.com/antonycourtney/tad) 的简体中文社区分支，面向 Ubuntu 桌面用户。它可以打开 CSV、TSV、Parquet、JSON、XLSX 文件及 DuckDB、SQLite 数据库，支持排序、筛选、数据透视和导出。
+Tad CN 是面向 Ubuntu 的 Tad 社区衍生项目。在上游基础上增加了中文 CSV 读取、宽表导航、跨页复制和轻量编辑，并重新设计了工具栏、状态栏及表格交互。支持查看 CSV、TSV、Parquet、JSON、XLSX 文件及 DuckDB、SQLite 数据库，以及排序、筛选、数据透视和导出。 [上游 Tad](https://github.com/antonycourtney/tad)
 
 ![Tad CN 的数据表格与视图设置](doc/site/images/tad-site-screenshot.png)
+
+## 安装
+
+从 [GitHub Releases](https://github.com/Huayunong2/tad-cn/releases/latest) 下载 Ubuntu 22.04 amd64 的 DEB。在下载目录执行 `sudo apt install ./tad-cn_1.3.0_amd64.deb`，然后从应用菜单启动 Tad CN。
 
 ## 使用
 
@@ -15,6 +19,13 @@ Tad CN 是 [Tad](https://github.com/antonycourtney/tad) 的简体中文社区分
 - 在「文件」菜单保存 `.tad` 工作区，或将当前视图和筛选结果导出为 CSV、Parquet。
 
 「帮助 → 快速入门」提供操作说明和虚构电影示例 `movie_metadata.csv`。
+
+## 编辑 CSV
+
+- 打开本地 CSV 后点「编辑 CSV」。表格按文件原始行序显示，点击单元格输入文本，按 `Enter` 确认，按 `Shift+Enter` 输入换行。
+- 「插入行」会在选中行前插入空行。未选择行时追加到末尾。「新建列」会在表尾新增可填写列，并为无表头文件添加表头。
+- 「覆盖源文件」保留原编码和分隔符。发现源文件有外部更改时，可使用「另存为…」保存为 UTF-8 CSV。
+- 编辑模式支持 8 MiB、5 万行、256 列和 30 万个单元格以内的本地 CSV。超出上限的文件仍可使用常规查看模式。
 
 ## 从源码运行
 

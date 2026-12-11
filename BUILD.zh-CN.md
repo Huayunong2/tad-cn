@@ -28,6 +28,15 @@ npm start -w tad -- -f examples/movie_metadata.csv
 npm start -w tad -- -f "/home/user/数据/销售明细.csv"
 ```
 
+## 构建 DEB
+
+完成编译后，在仓库根目录运行：
+
+```bash
+npm run dist -w tad -- --linux deb --x64
+sudo apt install ./packages/tad-app/release/tad-cn_1.3.0_amd64.deb
+```
+
 ## 运行测试
 
 ```bash

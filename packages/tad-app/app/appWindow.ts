@@ -29,6 +29,7 @@ import {
 } from "reltab";
 import { dataFileExtensions, isDatabaseFile, isGlobPath, isIPFSPath, isPathList, makePathList } from "reltab-fs";
 import { formatFromName } from "reltab-duckdb";
+import { decodeCsvText } from "./csvText";
 
 // Keep a global reference of the window object, if you don't, the window will
 // be closed automatically when the JavaScript object is garbage collected.
@@ -305,25 +306,7 @@ export const previewCsv = async (file: string, encoding?: CsvReadOptions["encodi
   try {
     const bytes = Buffer.alloc(16_384);
     const { bytesRead } = await input.read(bytes);
-    const sample = bytes.subarray(0, bytesRead);
-    const decode = (name: string) => new TextDecoder(name, { fatal: true }).decode(sample, { stream: true });
-    if (encoding) {
-      const endian = encoding === "utf-16" && sample[0] === 0xfe && sample[1] === 0xff ? "utf-16be" : encoding;
-      return decode(endian);
-    }
-    if (sample[0] === 0xff && sample[1] === 0xfe) return decode("utf-16le");
-    if (sample[0] === 0xfe && sample[1] === 0xff) return decode("utf-16be");
-    try {
-      return decode("utf-8");
-    } catch {
-      try {
-        const chinese = decode("gb18030");
-        if (/[\u3400-\u4dbf\u4e00-\u9fff][\s\S]*[\u3400-\u4dbf\u4e00-\u9fff]/.test(chinese)) return chinese;
-      } catch {
-        // Try the single-byte fallback.
-      }
-      return sample.toString("latin1");
-    }
+    return decodeCsvText(bytes.subarray(0, bytesRead), encoding, bytesRead === bytes.length).text;
   } finally {
     await input.close();
   }

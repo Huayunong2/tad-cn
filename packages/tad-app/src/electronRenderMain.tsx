@@ -21,6 +21,8 @@ import { ElectronTransportClient } from "./electronClient";
 import * as electron from "electron";
 import { ipcRenderer, shell, webUtils } from "electron";
 import { FileActions } from "./FileActions";
+import { CsvEditorHost } from "./CsvEditor";
+import { CsvEditSaved, csvEditPath } from "./csvEditTypes";
 import { DataSourcePath, DataSourceId, RemoteReltabConnection } from "reltab";
 import { OpenParams, TAD_FILE_FORMAT_VERSION } from "./openParams";
 import "./app.css";
@@ -191,38 +193,46 @@ const init = async () => {
     const openPaths = (paths: string[], csv?: reltab.CsvReadOptions) => {
       if (paths.length > 0) void ipcRenderer.invoke("open-local-paths", paths, csv).catch(openError);
     };
+    const onCsvSaved = (source: DataSourcePath, saved: CsvEditSaved) => {
+      if (saved.replacedSource) {
+        if (csvEditPath(mutableGet(stateRef).viewState?.dsPath) === csvEditPath(source)) {
+          void actions.reloadView(stateRef, saved.options);
+        }
+        return;
+      }
+      void newWindowFromDSPath({
+        sourceId: { providerName: "localfs", resourceId: saved.file },
+        path: ["."],
+        csv: saved.options,
+      }, stateRef).catch(openError);
+    };
     root.render(
-      <App
-        newWindow={newWindowFromDSPath}
-        clipboard={rendererClipboard}
-        openURL={openURL}
-        embedded={false}
-        fileActions={
-          <FileActions
-            onOpen={(directory) => void ipcRenderer.invoke("show-open-dialog", directory).catch(openError)}
-            onCsvOpen={(path, csv) => openPaths([path], csv)}
-            onError={openError}
+      <CsvEditorHost onSaved={onCsvSaved}>
+        {(editCsv) => (
+          <App
+            newWindow={newWindowFromDSPath}
+            clipboard={rendererClipboard}
+            openURL={openURL}
+            embedded={false}
+            fileActions={(source?: DataSourcePath) => (
+              <FileActions
+                onOpen={(directory) => void ipcRenderer.invoke("show-open-dialog", directory).catch(openError)}
+                onCsvOpen={(path, csv) => openPaths([path], csv)}
+                onEditCsv={source && csvEditPath(source) ? () => editCsv(source) : undefined}
+                onError={openError}
+              />
+            )}
+            onDropFiles={(files) => openPaths(files.map((file) => webUtils.getPathForFile(file)).filter(Boolean))}
+            onBeginExport={() => void ipcRenderer.invoke("begin-export").catch(openError)}
+            onBrowseExportPath={(exportFormat: ExportFormat) =>
+              ipcRenderer.send("browse-export-path", { exportFormat })
+            }
+            onExportFile={(exportFormat: ExportFormat, exportPath: string, parquetExportOptions: ParquetExportOptions, what: ExportWhat) =>
+              ipcRenderer.send("export-file", { exportFormat, exportPath, parquetExportOptions, what })
+            }
           />
-        }
-        onDropFiles={(files) => openPaths(files.map((file) => webUtils.getPathForFile(file)).filter(Boolean))}
-        onBeginExport={() => void ipcRenderer.invoke("begin-export").catch(openError)}
-        onBrowseExportPath={(exportFormat: ExportFormat) =>
-          ipcRenderer.send("browse-export-path", { exportFormat })
-        }
-        onExportFile={(
-          exportFormat: ExportFormat,
-          exportPath: string,
-          parquetExportOptions: ParquetExportOptions,
-          what: ExportWhat
-        ) =>
-          ipcRenderer.send("export-file", {
-            exportFormat,
-            exportPath,
-            parquetExportOptions,
-            what,
-          })
-        }
-      />
+        )}
+      </CsvEditorHost>
     );
     const tRender = performance.now();
     log.debug("Time to initial render: ", (tRender - tStart) / 1000, " sec");

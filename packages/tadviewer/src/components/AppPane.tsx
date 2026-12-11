@@ -37,7 +37,7 @@ export interface AppPaneBaseProps {
   clipboard: SimpleClipboard;
   embedded: boolean;
   rightFooterSlot?: JSX.Element;
-  fileActions?: React.ReactNode;
+  fileActions?: React.ReactNode | ((source?: DataSourcePath) => React.ReactNode);
   onDropFiles?: (files: File[]) => void;
   onBeginExport?: () => void;
   onFilter?: (filterExp: FilterExp) => void;
@@ -163,7 +163,7 @@ export const AppPane: React.FunctionComponent<AppPaneProps> = ({
         <LoadingOverlay embedded={embedded} />
       ) : null;
     const desktopControls = fileActions ? {
-      fileActions,
+      fileActions: typeof fileActions === "function" ? fileActions(viewState.dsPath) : fileActions,
       onExport: onBeginExport,
       beforeGrid: <>
         <FilterBar appState={appState} stateRef={stateRef} onFilter={onFilter} aboveGrid />
@@ -203,7 +203,7 @@ export const AppPane: React.FunctionComponent<AppPaneProps> = ({
       <div className="center-app-pane tad-ui tui-file-start">
         <h1>打开表格</h1>
         <p>将文件拖到这里，或从电脑中选择文件。</p>
-        <div className="tui-file-toolbar">{fileActions}</div>
+        <div className="tui-file-toolbar">{typeof fileActions === "function" ? fileActions() : fileActions}</div>
       </div>
     ) : null;
   }

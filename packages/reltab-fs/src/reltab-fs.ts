@@ -62,8 +62,10 @@ const longExt = (name: string): string => {
 
 interface ImportInfo {
   tableName: string; // table name used to import this table
-  importModTime?: Date; // mod time of the file at time of import, as returned from fs.stat() (iff not an IPFS path)
+  fileVersion?: string;
 }
+
+const fileVersion = (stats: fs.Stats): string => `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`;
 
 // mapping from pathnames to imported table names:
 type ImportMap = { [path: string]: ImportInfo };
@@ -182,22 +184,23 @@ export class FSDriver implements DbDriver {
         const fileStats = await fsPromises.stat(targetPath);
         importInfo = {
           tableName,
-          importModTime: fileStats.mtime,
+          fileVersion: fileVersion(fileStats),
         };
       }
       this.importMap[key] = importInfo;
     } else {
       log.debug(" getTableName: ", targetPath, " ---> ", importInfo.tableName);
-      if (importInfo.importModTime !== undefined) {
+      if (importInfo.fileVersion !== undefined) {
         const fileStats = await fsPromises.stat(targetPath);
-        if (fileStats.mtime > importInfo.importModTime) {
+        const currentVersion = fileVersion(fileStats);
+        if (currentVersion !== importInfo.fileVersion) {
           log.debug(
             "**** detected updated file, re-importing: ",
             targetPath,
             fileStats.mtime
           );
           await reltabDuckDB.importFile(this.dbc.db, targetPath, importInfo.tableName, options);
-          importInfo.importModTime = fileStats.mtime;
+          importInfo.fileVersion = currentVersion;
         }
       }
     }

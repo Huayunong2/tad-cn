@@ -14,6 +14,7 @@ import "reltab-fs";
 import * as setup from "./setup";
 import * as quickStart from "./quickStart";
 import { saveStdin, wantsStdin, withStdinFile } from "./stdinFile";
+import { registerCsvEditor } from "./csvEditor";
 import * as appMenu from "./appMenu";
 import * as appWindow from "./appWindow";
 import * as updater from "./updater";
@@ -172,6 +173,7 @@ const appInit = (options: any) => {
     return win ? appWindow.chooseCsv(win) : undefined;
   });
   ipcMain.handle("preview-csv", (_event, file: string, encoding) => appWindow.previewCsv(file, encoding));
+  registerCsvEditor();
 
   // Help › About Tad on Windows and Linux, and Tad › About Tad on macOS:
   app.setAboutPanelOptions({

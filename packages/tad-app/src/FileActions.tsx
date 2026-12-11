@@ -5,10 +5,11 @@ import type { CsvReadOptions } from "reltab";
 interface Props {
   onOpen: (directory: boolean) => void;
   onCsvOpen: (path: string, options: CsvReadOptions) => void;
+  onEditCsv?: () => void;
   onError: (error: unknown) => void;
 }
 
-export function FileActions({ onOpen, onCsvOpen, onError }: Props) {
+export function FileActions({ onOpen, onCsvOpen, onEditCsv, onError }: Props) {
   const [path, setPath] = React.useState<string | null>(null);
   const choose = async () => {
     try {
@@ -23,6 +24,7 @@ export function FileActions({ onOpen, onCsvOpen, onError }: Props) {
       <button type="button" className="tui-btn tui-primary" onClick={() => onOpen(false)}>打开文件</button>
       <button type="button" className="tui-btn" onClick={() => onOpen(true)}>打开文件夹</button>
       <button type="button" className="tui-btn" onClick={() => void choose()}>CSV 读取选项…</button>
+      {onEditCsv ? <button type="button" className="tui-btn" onClick={onEditCsv}>编辑 CSV</button> : null}
       {path ? (
         <CsvOptions
           file={path}
